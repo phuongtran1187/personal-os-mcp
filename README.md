@@ -1,0 +1,133 @@
+# personal-os-mcp
+
+Local stdio MCP server that lets Claude read and write a personal OS Obsidian vault: **finance, habits, projects and tasks**.
+
+The vault is plain markdown with YAML frontmatter, one file per record. Obsidian core **Bases** views render the dashboards. The server is the write/query layer: it validates input, fetches FX rates, computes summaries and streaks, and writes files atomically.
+
+## Requirements
+
+- Node.js 24+ (`engines` in `package.json`)
+- pnpm
+- Obsidian with the core **Bases** plugin (enabled by `init-vault`)
+
+## Setup
+
+```bash
+pnpm install
+pnpm build
+pnpm init-vault [path]    # optional path; default is the iCloud vault below
+```
+
+`init-vault` is idempotent. It creates missing folders, notes, dashboards and templates, merges missing keys into `.obsidian/*.json`, and never overwrites existing files. The vault folder itself must already exist (create it in Obsidian first).
+
+Register with Claude Code (user scope):
+
+```bash
+claude mcp add personal-os --scope user -e PERSONAL_OS_VAULT="$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Phuong OS" -- node ~/Working/AnhPhuong/personal-os-mcp/dist/index.js
+claude mcp list
+```
+
+After code changes, run `pnpm build` and restart the Claude Code session. The server runs from `dist/`, so it does not pick up source edits on its own.
+
+## Configuration
+
+| Variable | Default | Notes |
+|---|---|---|
+| `PERSONAL_OS_VAULT` | `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Phuong OS` | Absolute path or `~`-prefixed. The server exits at startup if the folder is missing. |
+
+## Tools
+
+**Finance**
+
+| Tool | Purpose |
+|---|---|
+| `add_account` | Create an account (cash, bank, card, e-wallet) with currency and opening balance. |
+| `list_accounts` | List accounts with current balance. |
+| `add_transaction` | Record an expense or income. Non-VND amounts get an FX rate stored automatically. |
+| `update_transaction` | Change fields of a transaction; notes and extra properties are kept. |
+| `delete_transaction` | Move a transaction to the vault `.trash` folder (recoverable). |
+| `list_transactions` | List transactions, newest first, with VND value. |
+| `finance_summary` | Income, expenses and net in VND for a month or range, by category and account. |
+
+**Habits**
+
+| Tool | Purpose |
+|---|---|
+| `create_habit` | Start tracking a daily habit and wire it into the template and dashboard. |
+| `archive_habit` | Stop tracking a habit; check-in history is kept. |
+| `log_habit` | Mark one or more habits done (or not done) for a day. |
+| `habit_status` | Current and longest streak, completion %, and whether done today. |
+
+**Projects & tasks**
+
+| Tool | Purpose |
+|---|---|
+| `create_project` | Create a project. |
+| `update_project` | Change a project's status, area or dates. |
+| `list_projects` | List projects with open and done task counts. |
+| `add_task` | Add a task, optionally attached to a project. |
+| `update_task` | Change status, due, priority, project or title. |
+| `list_tasks` | List tasks by due date then priority; default is open tasks. |
+
+**Overview**
+
+| Tool | Purpose |
+|---|---|
+| `today_overview` | Overdue and due-today tasks, habits not yet done (with streaks), month-to-date money. |
+
+## Vault layout
+
+```
+Phuong OS/
+├── Home.md                       links to dashboards
+├── System/Config.md              expense/income category lists
+├── System/Templates/             Transaction, Task, Project, Daily
+├── Dashboards/                   Finance, Habits, Tasks, Projects (.base)
+├── Finance/Accounts/<name>.md
+├── Finance/Transactions/YYYY/MM/YYYY-MM-DD-HHmmss-<slug>.md
+├── Habits/<name>.md
+├── Daily/YYYY/YYYY-MM-DD.md      habit checkboxes
+├── Projects/<name>.md
+└── Tasks/<title>.md
+```
+
+Data model rules:
+
+- **Record kind = folder**, not a `type` key. Notes made by hand in these folders are included.
+- **Title = file name** for accounts, habits, projects and tasks.
+- **VND is derived**: `round(amount × fx_rate)`. It is computed by the Bases formula `formula.vnd` and by the same rule in the server, and never stored, so manual phone entries still total correctly.
+- Habit daily keys are `habit-<slug>: true | false` (ASCII slug, Vietnamese diacritics stripped).
+- Frontmatter keys are flat. Unknown keys and note bodies are preserved on update.
+
+Full field list: `src/scaffold/templates.ts` (dashboards and property types) and `src/*/service.ts`.
+
+## Example prompts
+
+- "add account Cash VND and Visa USD"
+- "ăn trưa 85k tiền mặt"
+- "paid 12.5 USD Netflix with Visa"
+- "create habit Exercise" / "I did exercise today"
+- "new project Personal OS, add task 'write README' due Friday"
+- "how am I doing today?"
+
+## Notes
+
+- **Habits can't be renamed.** Archive the old one and create a new one. Re-creating an archived habit reactivates it with its history.
+- **Renaming a task** (`update_task` with `title`) renames its file, but does not rewrite `[[links]]` in other notes.
+- **FX rates** for non-VND transactions, in order: `@fawazahmed0/currency-api` on jsDelivr for the transaction date, the same API on the `pages.dev` mirror, then `open.er-api.com` latest. The last one is not date-specific and its source label says so. Rates are cached in memory per process. If all fail, pass `fx_rate` (VND per 1 unit) to set it manually. See `src/fx/rates.ts`.
+- **Backups:** iCloud syncs changes; it is not a backup, so a deleted or overwritten file propagates to every device. Keep the vault under git or rely on Time Machine.
+
+## Development
+
+```bash
+pnpm test         # vitest, temp vaults, no network
+pnpm typecheck    # tsc --noEmit
+pnpm build        # compile src/ to dist/
+pnpm dev          # run the server from source over stdio (for debugging; it waits for MCP messages)
+```
+
+## Docs
+
+- `docs/codebase-summary.md`: module map
+- `docs/system-architecture.md`: runtime flow, vault layer, dashboard wiring
+- `docs/code-standards.md`: conventions and testing
