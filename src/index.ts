@@ -6,6 +6,9 @@ import { resolveVaultRoot } from "./config.js";
 import type { Ctx } from "./context.js";
 import { createRateToVnd } from "./fx/rates.js";
 import { registerFinanceTools } from "./tools/finance.js";
+import { registerHabitTools } from "./tools/habits.js";
+import { registerOverviewTools } from "./tools/overview.js";
+import { registerProjectTools } from "./tools/projects.js";
 import { Vault } from "./vault/store.js";
 
 const root = resolveVaultRoot();
@@ -19,6 +22,9 @@ const ctx: Ctx = { vault: new Vault(root), rateToVnd: createRateToVnd(), now: ()
 
 const server = new McpServer({ name: "personal-os", version: "0.1.0" });
 registerFinanceTools(server, ctx);
+registerHabitTools(server, ctx);
+registerProjectTools(server, ctx);
+registerOverviewTools(server, ctx);
 
 await server.connect(new StdioServerTransport());
 console.error(`[personal-os] ready, vault: ${root}`);

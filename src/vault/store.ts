@@ -35,28 +35,53 @@ export class Vault {
   }
 
   async read(rel: string): Promise<VaultRecord> {
-    let text: string;
+    const note = parseNote(await this.readText(rel));
+    return { path: rel, name: path.posix.basename(rel, ".md"), note, data: noteData(note) };
+  }
+
+  /** Raw text of any vault file (notes, .base, .obsidian/*.json). */
+  async readText(rel: string): Promise<string> {
     try {
-      text = await fs.readFile(this.abs(rel), { encoding: "utf8", signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+      return await fs.readFile(this.abs(rel), { encoding: "utf8", signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new UserError(`Not found: ${rel}`);
       throw err;
     }
-    const note = parseNote(text);
-    return { path: rel, name: path.posix.basename(rel, ".md"), note, data: noteData(note) };
   }
 
   /** Atomic write: temp file in the same folder, then rename over the target. */
-  async write(rel: string, note: Note): Promise<void> {
+  async writeText(rel: string, text: string): Promise<void> {
     const abs = this.abs(rel);
     await fs.mkdir(path.dirname(abs), { recursive: true });
     const tmp = path.join(path.dirname(abs), `.${path.basename(abs)}.${randomBytes(4).toString("hex")}.tmp`);
-    await fs.writeFile(tmp, stringifyNote(note), "utf8");
+    await fs.writeFile(tmp, text, "utf8");
     try {
       await fs.rename(tmp, abs);
     } catch (err) {
       await fs.rm(tmp, { force: true });
       throw err;
+    }
+  }
+
+  async write(rel: string, note: Note): Promise<void> {
+    await this.writeText(rel, stringifyNote(note));
+  }
+
+  /** Renames a note; fails instead of overwriting. Links in other notes are not rewritten. */
+  async rename(from: string, to: string): Promise<void> {
+    const src = this.abs(from);
+    const dest = this.abs(to);
+    if (!(await this.exists(from))) throw new UserError(`Not found: ${from}`);
+    // On case-insensitive filesystems (macOS) a case-only rename "exists" already; go via a temp name.
+    const caseOnly = from.toLowerCase() === to.toLowerCase();
+    if (!caseOnly && (await this.exists(to))) throw new UserError(`Already exists: ${to}`);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    if (caseOnly) {
+      const tmp = `${src}.${randomBytes(4).toString("hex")}.tmp`;
+      await fs.rename(src, tmp);
+      await fs.rename(tmp, dest);
+    } else {
+      await fs.rename(src, dest);
     }
   }
 
