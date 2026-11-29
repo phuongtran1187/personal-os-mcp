@@ -78,6 +78,8 @@ async function addKeyToHabitsBase(ctx: Ctx, key: string): Promise<boolean> {
   if (!view) return false;
 
   const column = `note.${key}`;
+  // Obsidian rewrites `note.x` as plain `x` when it saves a base; accept either form.
+  const present = (v: unknown) => v === column || v === key;
   let changed = false;
   let order = view.get("order");
   if (!isSeq(order)) {
@@ -85,7 +87,7 @@ async function addKeyToHabitsBase(ctx: Ctx, key: string): Promise<boolean> {
     view.set("order", order);
     changed = true;
   }
-  if (isSeq(order) && !order.items.some((i) => isScalar(i) && i.value === column)) {
+  if (isSeq(order) && !order.items.some((i) => isScalar(i) && present(i.value))) {
     order.add(doc.createNode(column));
     changed = true;
   }
@@ -94,7 +96,7 @@ async function addKeyToHabitsBase(ctx: Ctx, key: string): Promise<boolean> {
     summaries = doc.createNode({});
     view.set("summaries", summaries);
   }
-  if (isMap(summaries) && !summaries.has(column)) {
+  if (isMap(summaries) && !summaries.items.some((p) => present(isScalar(p.key) ? p.key.value : p.key))) {
     summaries.set(column, "Checked");
     changed = true;
   }

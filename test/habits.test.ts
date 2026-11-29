@@ -45,6 +45,15 @@ describe("createHabit", () => {
     expect(text.match(/note\.habit-exercise/g)).toHaveLength(2); // order + summaries
   });
 
+  it("recognizes columns Obsidian rewrote without the note. prefix", async () => {
+    await createHabit(ctx, { name: "Exercise" });
+    await archiveHabit(ctx, { name: "Exercise" });
+    const baseRel = "Dashboards/Habits.base";
+    await fs.writeFile(path.join(root, baseRel), (await read(baseRel)).replaceAll("note.habit-exercise", "habit-exercise"));
+    expect((await createHabit(ctx, { name: "Exercise" })).updated).toEqual([]);
+    expect((await read(baseRel)).match(/habit-exercise/g)).toHaveLength(2);
+  });
+
   it("a retry repairs wiring left undone by an interrupted create", async () => {
     await createHabit(ctx, { name: "Exercise" });
     const baseRel = "Dashboards/Habits.base";
