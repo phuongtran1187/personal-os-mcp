@@ -52,6 +52,9 @@ const home = `# Phuong OS
 ## Finance
 ![[Dashboards/Finance.base#Expenses this month]]
 
+## Transfers
+![[Dashboards/Transfers.base#Recent]]
+
 ## Projects
 ![[Dashboards/Projects.base#Board]]
 `;
