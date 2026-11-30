@@ -38,6 +38,20 @@ describe("projects", () => {
 });
 
 describe("tasks", () => {
+  it("rejects attaching tasks to archived projects, allows done ones", async () => {
+    const t = await addTask(ctx, { title: "Old task", project: "Personal OS" });
+    await updateProject(ctx, { name: "Personal OS", status: "archived" });
+    await expect(addTask(ctx, { title: "New", project: "Personal OS" })).rejects.toThrow(/archived.*update_project/);
+    await createProject(ctx, { name: "Side" });
+    const moved = await addTask(ctx, { title: "Move me", project: "Side" });
+    await expect(updateTask(ctx, { task: moved.path, project: "Personal OS" })).rejects.toThrow(/archived/);
+    // Tasks already on an archived project can still be edited.
+    expect(await updateTask(ctx, { task: t.path, status: "done" })).toMatchObject({ status: "done", project: "Personal OS" });
+
+    await updateProject(ctx, { name: "Side", status: "done" });
+    expect(await addTask(ctx, { title: "Follow-up", project: "Side" })).toMatchObject({ project: "Side" });
+  });
+
   it("adds a task linked to an existing project", async () => {
     const t = await addTask(ctx, { title: "Write README", project: "personal os", due: "2026-12-04" });
     expect(t).toMatchObject({ path: "Tasks/Write README.md", status: "todo", priority: "med", project: "Personal OS" });

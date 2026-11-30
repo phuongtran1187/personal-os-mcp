@@ -121,6 +121,7 @@ Full field list: `src/scaffold/templates.ts` (dashboards and property types) and
 ## Notes
 
 - **Habits can't be renamed.** Archive the old one and create a new one. Re-creating an archived habit reactivates it with its history.
+- **Archived projects** don't accept new tasks (`add_task`, or `update_task` moving a task there). Unarchive with `update_project` first. Done and paused projects still accept tasks.
 - **Renaming a task** (`update_task` with `title`) renames its file, but does not rewrite `[[links]]` in other notes.
 - **FX rates** for non-VND transactions, in order: `@fawazahmed0/currency-api` on jsDelivr for the transaction date, the same API on the `pages.dev` mirror, then `open.er-api.com` latest. The last one is not date-specific and its source label says so. Rates are cached in memory per process. If all fail, pass `fx_rate` (VND per 1 unit) to set it manually. See `src/fx/rates.ts`.
 - **Backups:** iCloud syncs changes; it is not a backup, so a deleted or overwritten file propagates to every device. Keep the vault under git or rely on Time Machine.

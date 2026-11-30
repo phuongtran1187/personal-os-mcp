@@ -66,7 +66,7 @@ export function registerProjectTools(server: McpServer, ctx: Ctx): void {
       description: "Add a task (Tasks/<title>.md, status todo). Resolve relative dates like 'Friday' to YYYY-MM-DD first.",
       inputSchema: {
         title: z.string(),
-        project: z.string().optional().describe("Existing project name"),
+        project: z.string().optional().describe("Existing, non-archived project name"),
         due: date.optional(),
         priority: priority.optional().describe("Default med"),
       },
@@ -85,7 +85,7 @@ export function registerProjectTools(server: McpServer, ctx: Ctx): void {
         status: taskStatus.optional(),
         due: clearableDate.optional(),
         priority: priority.optional(),
-        project: z.string().optional().describe("Project name, or '' to detach"),
+        project: z.string().optional().describe("Non-archived project name, or '' to detach"),
         title: z.string().optional().describe("New title"),
       },
     },

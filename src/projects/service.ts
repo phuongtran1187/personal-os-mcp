@@ -88,6 +88,15 @@ function findProject(projects: Project[], name: string): Project {
   return hit;
 }
 
+/** Project a task may be attached to: archived ones are hidden from the board, so new tasks there get lost. */
+function taskProject(projects: Project[], name: string): Project {
+  const project = findProject(projects, name);
+  if (project.status === "archived") {
+    throw new UserError(`Project "${project.name}" is archived. Unarchive it with update_project first.`);
+  }
+  return project;
+}
+
 /** Task by vault path, else exact title (case-insensitive), else unique title substring. */
 function findTask(tasks: Task[], ref: string): Task {
   const q = ref.trim();
@@ -164,7 +173,7 @@ export async function addTask(
   input: { title: string; project?: string; due?: string; priority?: Priority },
 ): Promise<Task> {
   const title = safeFileName(input.title);
-  const project = input.project ? findProject(await loadProjects(ctx), input.project).name : undefined;
+  const project = input.project ? taskProject(await loadProjects(ctx), input.project).name : undefined;
   const due = dateField(input.due, "due") ?? undefined;
   // Title is the file name; a duplicate title gets a " 2" suffix rather than failing.
   const path = await ctx.vault.freePath(FOLDERS.tasks, title);
@@ -199,7 +208,7 @@ export async function updateTask(
   const task = findTask(tasks, input.task);
   let project: string | null | undefined;
   if (input.project !== undefined) {
-    project = input.project.trim() ? wikiLink(FOLDERS.projects, findProject(await loadProjects(ctx), input.project).name) : null;
+    project = input.project.trim() ? wikiLink(FOLDERS.projects, taskProject(await loadProjects(ctx), input.project).name) : null;
   }
 
   const title = input.title === undefined ? task.title : safeFileName(input.title);
