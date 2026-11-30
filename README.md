@@ -42,12 +42,16 @@ After code changes, run `pnpm build` and restart the Claude Code session. The se
 | Tool | Purpose |
 |---|---|
 | `add_account` | Create an account (cash, bank, card, e-wallet) with currency and opening balance. |
-| `list_accounts` | List accounts with current balance. |
+| `list_accounts` | List accounts with current balance (transfers included). Archived accounts hidden unless `include_archived`. |
+| `update_account` | Set opening balance, archive/unarchive, or change currency while unused. No rename. |
 | `add_transaction` | Record an expense or income. Non-VND amounts get an FX rate stored automatically. |
 | `update_transaction` | Change fields of a transaction; notes and extra properties are kept. |
 | `delete_transaction` | Move a transaction to the vault `.trash` folder (recoverable). |
 | `list_transactions` | List transactions, newest first, with VND value. |
 | `finance_summary` | Income, expenses and net in VND for a month or range, by category and account. |
+| `add_transfer` | Move money between own accounts (card payment, e-wallet top-up). Changes balances only, never income/expense. |
+| `list_transfers` | List transfers, newest first; filter by date range or account. |
+| `delete_transfer` | Move a transfer to the vault `.trash` folder (recoverable). |
 
 **Habits**
 
@@ -81,10 +85,11 @@ After code changes, run `pnpm build` and restart the Claude Code session. The se
 Phuong OS/
 ├── Home.md                       links to dashboards
 ├── System/Config.md              expense/income category lists
-├── System/Templates/             Transaction, Task, Project, Daily
-├── Dashboards/                   Finance, Habits, Tasks, Projects (.base)
+├── System/Templates/             Transaction, Transfer, Task, Project, Daily
+├── Dashboards/                   Finance, Transfers, Habits, Tasks, Projects (.base)
 ├── Finance/Accounts/<name>.md
 ├── Finance/Transactions/YYYY/MM/YYYY-MM-DD-HHmmss-<slug>.md
+├── Finance/Transfers/YYYY/MM/YYYY-MM-DD-HHmmss-<slug>.md
 ├── Habits/<name>.md
 ├── Daily/YYYY/YYYY-MM-DD.md      habit checkboxes
 ├── Projects/<name>.md
@@ -96,6 +101,7 @@ Data model rules:
 - **Record kind = folder**, not a `type` key. Notes made by hand in these folders are included.
 - **Title = file name** for accounts, habits, projects and tasks.
 - **VND is derived**: `round(amount × fx_rate)`. It is computed by the Bases formula `formula.vnd` and by the same rule in the server, and never stored, so manual phone entries still total correctly.
+- **Transfers** (`from_account`, `to_account`, `amount` in the source currency, `to_amount` only when currencies differ) live outside `Finance/Transactions`, so they never count as income or expense. A credit card is a normal account; a negative balance is what you owe, and paying it is a transfer.
 - Habit daily keys are `habit-<slug>: true | false` (ASCII slug, Vietnamese diacritics stripped).
 - Frontmatter keys are flat. Unknown keys and note bodies are preserved on update.
 
@@ -106,6 +112,8 @@ Full field list: `src/scaffold/templates.ts` (dashboards and property types) and
 - "add account Cash VND and Visa USD"
 - "ăn trưa 85k tiền mặt"
 - "paid 12.5 USD Netflix with Visa"
+- "trả thẻ VIB 2tr từ ACB" / "nạp Momo 500k từ ACB" (transfers)
+- "set VIB Visa Credit opening balance -3tr"
 - "create habit Exercise" / "I did exercise today"
 - "new project Personal OS, add task 'write README' due Friday"
 - "how am I doing today?"

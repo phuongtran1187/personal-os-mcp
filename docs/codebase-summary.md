@@ -24,7 +24,9 @@ Module map for `personal-os-mcp`, a TypeScript stdio MCP server over an Obsidian
 | `tools/habits.ts` | MCP registration for 4 habit tools. |
 | `tools/projects.ts` | MCP registration for 6 project and task tools. |
 | `tools/overview.ts` | MCP registration for `today_overview`. |
-| `finance/service.ts` | Accounts, transactions (add/update/trash/list), `financeSummary`. |
+| `finance/common.ts` | Shared account loading/matching (`loadAccounts`, `resolveAccount`, `matchOne`). |
+| `finance/service.ts` | Accounts (add/update/list with balances), transactions (add/update/trash/list), `financeSummary`. |
+| `finance/transfers.ts` | Transfers between own accounts (add/list/trash); excluded from income/expense. |
 | `habits/service.ts` | Habit create/archive, `logHabit`, `habitStatus`; wires Daily template, Habits.base and `types.json`. |
 | `projects/service.ts` | Projects and tasks: create/update, list, status and priority constants. |
 | `overview/service.ts` | `todayOverview`: combines tasks, habits and month-to-date finance. |
@@ -48,6 +50,7 @@ Module map for `personal-os-mcp`, a TypeScript stdio MCP server over an Obsidian
 | `vault.test.ts` | Path guard, frontmatter round-trip, atomic writes, trash. |
 | `init-vault.test.ts` | Scaffold creation and idempotency. |
 | `finance.test.ts` | Accounts, transactions, summaries. |
+| `transfers.test.ts` | Transfers, balances, `updateAccount`. |
 | `fx.test.ts` | FX source fallback, cache, failure messages. |
 | `habits.test.ts` | Habit lifecycle, check-ins, dashboard and template wiring. |
 | `projects.test.ts` | Projects, tasks, filters. |
