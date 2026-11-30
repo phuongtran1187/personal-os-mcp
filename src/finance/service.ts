@@ -4,9 +4,13 @@ import { UserError } from "../lib/errors.js";
 import { normalizeCurrency, roundAmount, toVnd } from "../lib/money.js";
 import { FOLDERS } from "../scaffold/templates.js";
 import { newNote, setFields } from "../vault/frontmatter.js";
-import { linkTarget, safeFileName, slugify, wikiLink } from "../vault/paths.js";
+import { isNoteIn, linkTarget, safeFileName, slugify, wikiLink } from "../vault/paths.js";
 import { loadFinanceSettings } from "../vault/settings.js";
 import type { VaultRecord } from "../vault/store.js";
+import { type Account, loadAccounts, matchOne, resolveAccount, sameName, str } from "./common.js";
+import { loadTransfers } from "./transfers.js";
+
+export type { Account } from "./common.js";
 
 export type Kind = "expense" | "income";
 
@@ -24,24 +28,12 @@ export interface Transaction {
   vnd: number;
 }
 
-export interface Account {
-  path: string;
-  name: string;
-  currency: string;
-  opening_balance: number;
-  archived: boolean;
-}
-
 interface Incomplete {
   path: string;
   reason: string;
 }
 
 // ---------- parsing ----------
-
-function str(v: unknown): string | undefined {
-  return typeof v === "string" && v.trim() ? v.trim() : undefined;
-}
 
 function toTransaction(r: VaultRecord): Transaction | string {
   const d = r.data;
@@ -83,38 +75,6 @@ async function loadTransactions(ctx: Ctx): Promise<{ txs: Transaction[]; incompl
   return { txs, incomplete };
 }
 
-async function loadAccounts(ctx: Ctx): Promise<Account[]> {
-  const { records } = await ctx.vault.scan(FOLDERS.accounts);
-  return records.map((r) => ({
-    path: r.path,
-    name: r.name,
-    currency: str(r.data.currency)?.toUpperCase() ?? "VND",
-    opening_balance: Number(r.data.opening_balance) || 0,
-    archived: r.data.archived === true,
-  }));
-}
-
-/** Case-insensitive match against allowed values; error lists the options. */
-function matchOne(options: string[], value: string, what: string, hint: string): string {
-  const hit = options.find((o) => o.toLowerCase() === value.trim().toLowerCase());
-  if (!hit) {
-    const valid = options.length ? `Valid: ${options.join(", ")}.` : `None defined yet.`;
-    throw new UserError(`Unknown ${what} "${value}". ${valid} ${hint}`);
-  }
-  return hit;
-}
-
-async function resolveAccount(ctx: Ctx, name: string): Promise<Account> {
-  const accounts = (await loadAccounts(ctx)).filter((a) => !a.archived);
-  const match = matchOne(
-    accounts.map((a) => a.name),
-    name,
-    "account",
-    "Create one with add_account.",
-  );
-  return accounts.find((a) => a.name === match)!;
-}
-
 async function resolveCategory(ctx: Ctx, kind: Kind, category: string): Promise<string> {
   const settings = await loadFinanceSettings(ctx.vault);
   const list = kind === "expense" ? settings.expenseCategories : settings.incomeCategories;
@@ -122,7 +82,7 @@ async function resolveCategory(ctx: Ctx, kind: Kind, category: string): Promise<
 }
 
 function assertTransactionPath(path: string): void {
-  if (!path.startsWith(`${FOLDERS.transactions}/`) || !path.endsWith(".md")) {
+  if (!isNoteIn(path, FOLDERS.transactions)) {
     throw new UserError(`Not a transaction path: ${path}`);
   }
 }
@@ -154,24 +114,95 @@ export async function addAccount(
   return { path, name, currency, opening_balance: opening, archived: false };
 }
 
-export async function listAccounts(ctx: Ctx) {
-  const [accounts, { txs }] = await Promise.all([loadAccounts(ctx), loadTransactions(ctx)]);
-  return accounts.map((a) => {
-    let balance = a.opening_balance;
-    let excluded = 0;
-    for (const t of txs) {
-      if (t.account?.toLowerCase() !== a.name.toLowerCase()) continue;
-      const sign = t.kind === "income" ? 1 : -1;
-      if (t.currency === a.currency) balance += sign * t.amount;
-      else if (a.currency === "VND") balance += sign * t.vnd;
-      else excluded++;
+/** Balance = opening + income − expenses ± transfers. Archived accounts are hidden unless asked for. */
+export async function listAccounts(ctx: Ctx, input: { include_archived?: boolean } = {}) {
+  const [accounts, { txs }, { transfers }] = await Promise.all([
+    loadAccounts(ctx),
+    loadTransactions(ctx),
+    loadTransfers(ctx),
+  ]);
+  return accounts
+    .filter((a) => input.include_archived || !a.archived)
+    .map((a) => {
+      let balance = a.opening_balance;
+      let excluded = 0;
+      for (const t of txs) {
+        if (!sameName(t.account, a.name)) continue;
+        const sign = t.kind === "income" ? 1 : -1;
+        if (t.currency === a.currency) balance += sign * t.amount;
+        else if (a.currency === "VND") balance += sign * t.vnd;
+        else excluded++;
+      }
+      let excludedTransfers = 0;
+      for (const t of transfers) {
+        if (sameName(t.from, a.name)) {
+          if (t.currency === a.currency) balance -= t.amount;
+          else excludedTransfers++;
+        }
+        if (sameName(t.to, a.name)) {
+          // to_amount is in the destination currency; without it the sent amount arrives as-is.
+          if (t.to_amount !== undefined) balance += t.to_amount;
+          else if (t.currency === a.currency) balance += t.amount;
+          else excludedTransfers++;
+        }
+      }
+      return {
+        ...a,
+        balance: roundAmount(balance, a.currency),
+        ...(excluded ? { excluded_other_currency_transactions: excluded } : {}),
+        ...(excludedTransfers ? { excluded_other_currency_transfers: excludedTransfers } : {}),
+      };
+    });
+}
+
+export interface UpdateAccountInput {
+  name: string;
+  opening_balance?: number;
+  archived?: boolean;
+  currency?: string;
+}
+
+/** Edits an account (archived ones included). No rename: transactions link to it by name. */
+export async function updateAccount(ctx: Ctx, input: UpdateAccountInput): Promise<Account> {
+  const accounts = await loadAccounts(ctx);
+  const name = matchOne(
+    accounts.map((a) => a.name),
+    input.name,
+    "account",
+    "Renaming isn't supported: archive it and add a new one.",
+  );
+  const account = accounts.find((a) => a.name === name)!;
+  const currency = input.currency === undefined ? account.currency : normalizeCurrency(input.currency);
+
+  if (currency !== account.currency) {
+    const [{ txs }, { transfers }] = await Promise.all([loadTransactions(ctx), loadTransfers(ctx)]);
+    const used =
+      txs.filter((t) => sameName(t.account, name)).length +
+      transfers.filter((t) => sameName(t.from, name) || sameName(t.to, name)).length;
+    if (used) {
+      throw new UserError(
+        `${name} already has ${used} transaction(s)/transfer(s) in ${account.currency}; changing currency would corrupt its balance. Archive it and add a new account instead.`,
+      );
     }
-    return {
-      ...a,
-      balance: roundAmount(balance, a.currency),
-      ...(excluded ? { excluded_other_currency_transactions: excluded } : {}),
-    };
+  }
+
+  if (currency !== account.currency && account.opening_balance !== 0 && input.opening_balance === undefined) {
+    throw new UserError(
+      `${name} has opening_balance ${account.opening_balance} ${account.currency}; pass opening_balance in ${currency} together with the currency change.`,
+    );
+  }
+
+  const rec = await ctx.vault.read(account.path);
+  setFields(rec.note, {
+    currency: input.currency === undefined ? undefined : currency,
+    opening_balance:
+      input.opening_balance === undefined && input.currency === undefined
+        ? undefined
+        : roundAmount(input.opening_balance ?? account.opening_balance, currency),
+    archived: input.archived,
   });
+  await ctx.vault.write(account.path, rec.note);
+  return (await loadAccounts(ctx)).find((a) => a.path === account.path)!;
 }
 
 // ---------- transactions ----------

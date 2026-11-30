@@ -88,6 +88,7 @@ describe("updateTransaction", () => {
 
   it("rejects paths outside the transactions folder", async () => {
     await expect(updateTransaction(ctx, { path: "System/Config.md", amount: 1 })).rejects.toThrow(/Not a transaction/);
+    await expect(deleteTransaction(ctx, "Finance/Transactions/../Accounts/Cash.md")).rejects.toThrow(/Not a transaction/);
   });
 });
 

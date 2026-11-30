@@ -4,6 +4,7 @@
 export const FOLDERS = {
   accounts: "Finance/Accounts",
   transactions: "Finance/Transactions",
+  transfers: "Finance/Transfers",
   habits: "Habits",
   daily: "Daily",
   projects: "Projects",
@@ -218,6 +219,41 @@ views:
         direction: DESC
 `;
 
+// Transfers move money between own accounts; kept out of Finance.base so they never count as income/expense.
+const transfersBase = `filters:
+  and:
+    - file.inFolder("${FOLDERS.transfers}")
+views:
+  - type: table
+    name: Recent
+    order:
+      - note.date
+      - note.from_account
+      - note.to_account
+      - note.amount
+      - note.currency
+      - note.to_amount
+      - note.memo
+    sort:
+      - property: note.date
+        direction: DESC
+  - type: table
+    name: By source account
+    groupBy:
+      property: note.from_account
+      direction: ASC
+    order:
+      - note.date
+      - note.to_account
+      - note.amount
+      - note.memo
+    sort:
+      - property: note.date
+        direction: DESC
+    summaries:
+      note.amount: Sum
+`;
+
 const projectsBase = `filters:
   and:
     - file.inFolder("${FOLDERS.projects}")
@@ -263,6 +299,18 @@ memo:
 ---
 `;
 
+// to_amount only when the two accounts use different currencies (amount received).
+const transferTemplate = `---
+date: "{{date:YYYY-MM-DD}}"
+from_account:
+to_account:
+amount:
+currency: VND
+to_amount:
+memo:
+---
+`;
+
 const taskTemplate = `---
 status: todo
 priority: med
@@ -292,10 +340,12 @@ export const VAULT_FILES: Record<string, string> = {
   "Home.md": home,
   [CONFIG_NOTE]: config,
   [`${FOLDERS.dashboards}/Finance.base`]: financeBase,
+  [`${FOLDERS.dashboards}/Transfers.base`]: transfersBase,
   [`${FOLDERS.dashboards}/Habits.base`]: habitsBase,
   [`${FOLDERS.dashboards}/Tasks.base`]: tasksBase,
   [`${FOLDERS.dashboards}/Projects.base`]: projectsBase,
   [`${FOLDERS.templates}/Transaction.md`]: transactionTemplate,
+  [`${FOLDERS.templates}/Transfer.md`]: transferTemplate,
   [`${FOLDERS.templates}/Task.md`]: taskTemplate,
   [`${FOLDERS.templates}/Project.md`]: projectTemplate,
   [`${FOLDERS.templates}/Daily.md`]: dailyTemplate,
@@ -321,6 +371,7 @@ export const PROPERTY_TYPES: Record<string, string> = {
   done_at: "date",
   amount: "number",
   fx_rate: "number",
+  to_amount: "number",
   opening_balance: "number",
   active: "checkbox",
   archived: "checkbox",

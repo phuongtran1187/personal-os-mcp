@@ -12,6 +12,12 @@ export function resolveInVault(root: string, rel: string): string {
   return abs;
 }
 
+/** True when a vault-relative path names a .md note inside `folder` (".." segments resolved first). */
+export function isNoteIn(rel: string, folder: string): boolean {
+  const norm = path.posix.normalize(rel.replaceAll("\\", "/"));
+  return norm === rel && norm.startsWith(`${folder}/`) && norm.endsWith(".md");
+}
+
 /** Vault-relative path with forward slashes (stable across platforms). */
 export function toVaultRel(root: string, abs: string): string {
   return path.relative(root, abs).split(path.sep).join("/");
