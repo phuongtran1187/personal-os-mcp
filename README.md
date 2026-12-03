@@ -126,6 +126,7 @@ Full field list: `src/scaffold/templates.ts` (dashboards and property types) and
 - **FX rates** for non-VND transactions, in order: `@fawazahmed0/currency-api` on jsDelivr for the transaction date, the same API on the `pages.dev` mirror, then `open.er-api.com` latest. The last one is not date-specific and its source label says so. Rates are cached in memory per process. If all fail, pass `fx_rate` (VND per 1 unit) to set it manually. See `src/fx/rates.ts`.
 - **Backups:** iCloud syncs changes; it is not a backup, so a deleted or overwritten file propagates to every device. `scripts/backup-vault.sh` copies the vault into a local git repo outside iCloud (`PERSONAL_OS_BACKUP`, default `~/Backups/phuong-os`) and commits when something changed. It skips the run if the vault looks empty or has files iCloud hasn't downloaded, so a sync glitch is never recorded as mass deletion. Restore with `git -C ~/Backups/phuong-os log -- <file>` and `git checkout`.
   - To schedule it, macOS privacy rules block launchd scripts from reading iCloud Drive. Wrap it in a small app (`osacompile -o ~/Applications/PersonalOSBackup.app -e 'do shell script "/bin/bash <repo>/scripts/backup-vault.sh"'`), run that app from a launchd agent with `StartCalendarInterval`, and allow its iCloud Drive access once when macOS asks.
+  - With "Optimize Mac Storage" on, iCloud evicts files the job then can't read, and it skips the run. Right-click the vault folder in Finder → **Keep Downloaded**.
 
 ## Development
 
