@@ -124,7 +124,8 @@ Full field list: `src/scaffold/templates.ts` (dashboards and property types) and
 - **Archived projects** don't accept new tasks (`add_task`, or `update_task` moving a task there). Unarchive with `update_project` first. Done and paused projects still accept tasks.
 - **Renaming a task** (`update_task` with `title`) renames its file, but does not rewrite `[[links]]` in other notes.
 - **FX rates** for non-VND transactions, in order: `@fawazahmed0/currency-api` on jsDelivr for the transaction date, the same API on the `pages.dev` mirror, then `open.er-api.com` latest. The last one is not date-specific and its source label says so. Rates are cached in memory per process. If all fail, pass `fx_rate` (VND per 1 unit) to set it manually. See `src/fx/rates.ts`.
-- **Backups:** iCloud syncs changes; it is not a backup, so a deleted or overwritten file propagates to every device. Keep the vault under git or rely on Time Machine.
+- **Backups:** iCloud syncs changes; it is not a backup, so a deleted or overwritten file propagates to every device. `scripts/backup-vault.sh` copies the vault into a local git repo outside iCloud (`PERSONAL_OS_BACKUP`, default `~/Backups/phuong-os`) and commits when something changed. It skips the run if the vault looks empty or has files iCloud hasn't downloaded, so a sync glitch is never recorded as mass deletion. Restore with `git -C ~/Backups/phuong-os log -- <file>` and `git checkout`.
+  - To schedule it, macOS privacy rules block launchd scripts from reading iCloud Drive. Wrap it in a small app (`osacompile -o ~/Applications/PersonalOSBackup.app -e 'do shell script "/bin/bash <repo>/scripts/backup-vault.sh"'`), run that app from a launchd agent with `StartCalendarInterval`, and allow its iCloud Drive access once when macOS asks.
 
 ## Development
 
