@@ -52,6 +52,10 @@ After code changes, run `pnpm build` and restart the Claude Code session. The se
 | `add_transfer` | Move money between own accounts (card payment, e-wallet top-up). Changes balances only, never income/expense. |
 | `list_transfers` | List transfers, newest first; filter by date range or account. |
 | `delete_transfer` | Move a transfer to the vault `.trash` folder (recoverable). |
+| `add_subscription` | Track a recurring expense: amount per cycle (monthly, quarterly, yearly), next due date, default account and category. |
+| `update_subscription` | Change price, cycle, next due, defaults; `active: false` cancels (keeps history), `active: true` reactivates. No rename. |
+| `list_subscriptions` | Subscriptions with estimated monthly/yearly VND cost, payments so far, totals, overdue and due-soon lists. |
+| `record_subscription_payment` | Create the expense pre-filled from a subscription, linked to it, and move its next due date one cycle. |
 
 **Habits**
 
@@ -77,7 +81,7 @@ After code changes, run `pnpm build` and restart the Claude Code session. The se
 
 | Tool | Purpose |
 |---|---|
-| `today_overview` | Overdue and due-today tasks, habits not yet done (with streaks), month-to-date money. |
+| `today_overview` | Overdue and due-today tasks, habits not yet done (with streaks), subscriptions due within 3 days or overdue, month-to-date money. |
 
 ## Vault layout
 
@@ -85,9 +89,10 @@ After code changes, run `pnpm build` and restart the Claude Code session. The se
 Phuong OS/
 ├── Home.md                       links to dashboards
 ├── System/Config.md              expense/income category lists
-├── System/Templates/             Transaction, Transfer, Task, Project, Daily
-├── Dashboards/                   Finance, Transfers, Habits, Tasks, Projects (.base)
+├── System/Templates/             Transaction, Transfer, Subscription, Task, Project, Daily
+├── Dashboards/                   Finance, Transfers, Subscriptions, Habits, Tasks, Projects (.base)
 ├── Finance/Accounts/<name>.md
+├── Finance/Subscriptions/<name>.md
 ├── Finance/Transactions/YYYY/MM/YYYY-MM-DD-HHmmss-<slug>.md
 ├── Finance/Transfers/YYYY/MM/YYYY-MM-DD-HHmmss-<slug>.md
 ├── Habits/<name>.md
@@ -102,6 +107,7 @@ Data model rules:
 - **Title = file name** for accounts, habits, projects and tasks.
 - **VND is derived**: `round(amount × fx_rate)`. It is computed by the Bases formula `formula.vnd` and by the same rule in the server, and never stored, so manual phone entries still total correctly.
 - **Transfers** (`from_account`, `to_account`, `amount` in the source currency, `to_amount` only when currencies differ) live outside `Finance/Transactions`, so they never count as income or expense. A credit card is a normal account; a negative balance is what you owe, and paying it is a transfer.
+- **Subscriptions** (`amount` per `cycle`, `currency`, `next_due`, `account`, `category`, `active`, `started`, `cancelled_at`) are notes, not transactions. A payment is a normal expense with `subscription: "[[Finance/Subscriptions/<name>|<name>]]"`, so it shows in the subscription's backlinks and in the Finance totals by its category. Only `record_subscription_payment` moves `next_due` (one cycle from the old due date; a month-end billing day comes back after short months); linking with `add_transaction`/`update_transaction` does not. Cancelled subscriptions leave totals and due lists but keep their payments.
 - Habit daily keys are `habit-<slug>: true | false` (ASCII slug, Vietnamese diacritics stripped).
 - Frontmatter keys are flat. Unknown keys and note bodies are preserved on update.
 
@@ -113,6 +119,7 @@ Full field list: `src/scaffold/templates.ts` (dashboards and property types) and
 - "ăn trưa 85k tiền mặt"
 - "paid 12.5 USD Netflix with Visa"
 - "trả thẻ VIB 2tr từ ACB" / "nạp Momo 500k từ ACB" (transfers)
+- "add subscription Claude 111.11 USD monthly on VIB Visa Credit, Bills, due Jan 3" / "trả Claude tháng này" / "subscription nào sắp đến hạn?" / "hủy FPT Play"
 - "set VIB Visa Credit opening balance -3tr"
 - "create habit Exercise" / "I did exercise today"
 - "new project Personal OS, add task 'write README' due Friday"
@@ -122,6 +129,8 @@ Full field list: `src/scaffold/templates.ts` (dashboards and property types) and
 
 - **Habits can't be renamed.** Archive the old one and create a new one. Re-creating an archived habit reactivates it with its history.
 - **Archived projects** don't accept new tasks (`add_task`, or `update_task` moving a task there). Unarchive with `update_project` first. Done and paused projects still accept tasks.
+- **Subscriptions can't be renamed** (payments link by name). Cancel the old one and add a new one.
+- **Existing vaults:** `init-vault` adds the Subscriptions folder, dashboard, template and property types, but never edits an existing `Home.md`. Add `![[Dashboards/Subscriptions.base#Active]]` to it by hand.
 - **Renaming a task** (`update_task` with `title`) renames its file, but does not rewrite `[[links]]` in other notes.
 - **FX rates** for non-VND transactions, in order: `@fawazahmed0/currency-api` on jsDelivr for the transaction date, the same API on the `pages.dev` mirror, then `open.er-api.com` latest. The last one is not date-specific and its source label says so. Rates are cached in memory per process. If all fail, pass `fx_rate` (VND per 1 unit) to set it manually. See `src/fx/rates.ts`.
 - **Backups:** iCloud syncs changes; it is not a backup, so a deleted or overwritten file propagates to every device. Keep the vault under git or rely on Time Machine.
