@@ -64,3 +64,19 @@ export function toIsoDate(value: unknown): string | undefined {
   }
   return undefined;
 }
+
+/** Whole months on YYYY-MM-DD; the day is `anchorDay` (default: the date's own day), clamped to the month's last day. */
+export function addMonths(date: string, months: number, anchorDay?: number): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const index = y * 12 + (m - 1) + months;
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const day = Math.min(anchorDay ?? d, last);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** Calendar days from `from` to `to` (negative when `to` is earlier). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}

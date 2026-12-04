@@ -25,6 +25,17 @@ describe("initVault", () => {
     expect(second.updated).toEqual([]);
   });
 
+  it("scaffolds subscriptions: folder, dashboard, template and date property types", async () => {
+    await initVault(root);
+    await expect(fs.stat(path.join(root, "Finance/Subscriptions"))).resolves.toBeTruthy();
+    const base = await fs.readFile(path.join(root, "Dashboards/Subscriptions.base"), "utf8");
+    expect(base).toContain('file.inFolder("Finance/Subscriptions")');
+    expect(await fs.readFile(path.join(root, "Home.md"), "utf8")).toContain("![[Dashboards/Subscriptions.base#Active]]");
+    expect(await fs.readFile(path.join(root, "System/Templates/Subscription.md"), "utf8")).toContain("cycle: monthly");
+    const types = JSON.parse(await fs.readFile(path.join(root, ".obsidian/types.json"), "utf8"));
+    expect(types.types).toMatchObject({ next_due: "date", started: "date", cancelled_at: "date" });
+  });
+
   it("never overwrites user files and keeps existing config values", async () => {
     await fs.mkdir(path.join(root, ".obsidian"), { recursive: true });
     await fs.writeFile(path.join(root, "Home.md"), "mine");

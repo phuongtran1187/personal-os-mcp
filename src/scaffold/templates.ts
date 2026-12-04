@@ -5,6 +5,7 @@ export const FOLDERS = {
   accounts: "Finance/Accounts",
   transactions: "Finance/Transactions",
   transfers: "Finance/Transfers",
+  subscriptions: "Finance/Subscriptions",
   habits: "Habits",
   daily: "Daily",
   projects: "Projects",
@@ -54,6 +55,9 @@ const home = `# Phuong OS
 
 ## Transfers
 ![[Dashboards/Transfers.base#Recent]]
+
+## Subscriptions
+![[Dashboards/Subscriptions.base#Active]]
 
 ## Projects
 ![[Dashboards/Projects.base#Board]]
@@ -257,6 +261,66 @@ views:
       note.amount: Sum
 `;
 
+// Payments are transactions whose `subscription` property links to a note in Finance/Subscriptions.
+const subscriptionsBase = `formulas:
+  vnd: '(amount * if(fx_rate, fx_rate, 1)).round()'
+properties:
+  formula.vnd:
+    displayName: VND
+views:
+  - type: table
+    name: Active
+    filters:
+      and:
+        - file.inFolder("${FOLDERS.subscriptions}")
+        - 'active == true'
+    order:
+      - file.name
+      - note.next_due
+      - note.amount
+      - note.currency
+      - note.cycle
+      - note.account
+      - note.category
+    sort:
+      - property: note.next_due
+        direction: ASC
+  - type: table
+    name: All
+    filters:
+      and:
+        - file.inFolder("${FOLDERS.subscriptions}")
+    order:
+      - file.name
+      - note.active
+      - note.amount
+      - note.currency
+      - note.cycle
+      - note.next_due
+      - note.started
+      - note.cancelled_at
+  - type: table
+    name: Payments
+    filters:
+      and:
+        - file.inFolder("${FOLDERS.transactions}")
+        - '!subscription.isEmpty()'
+    groupBy:
+      property: note.subscription
+      direction: ASC
+    order:
+      - note.date
+      - note.amount
+      - note.currency
+      - formula.vnd
+      - note.account
+    sort:
+      - property: note.date
+        direction: DESC
+    summaries:
+      formula.vnd: Sum
+`;
+
 const projectsBase = `filters:
   and:
     - file.inFolder("${FOLDERS.projects}")
@@ -314,6 +378,20 @@ memo:
 ---
 `;
 
+// cycle: monthly | quarterly | yearly. Record payments with the record_subscription_payment tool.
+const subscriptionTemplate = `---
+amount:
+currency: VND
+cycle: monthly
+next_due:
+account:
+category:
+active: true
+started: "{{date:YYYY-MM-DD}}"
+cancelled_at:
+---
+`;
+
 const taskTemplate = `---
 status: todo
 priority: med
@@ -344,11 +422,13 @@ export const VAULT_FILES: Record<string, string> = {
   [CONFIG_NOTE]: config,
   [`${FOLDERS.dashboards}/Finance.base`]: financeBase,
   [`${FOLDERS.dashboards}/Transfers.base`]: transfersBase,
+  [`${FOLDERS.dashboards}/Subscriptions.base`]: subscriptionsBase,
   [`${FOLDERS.dashboards}/Habits.base`]: habitsBase,
   [`${FOLDERS.dashboards}/Tasks.base`]: tasksBase,
   [`${FOLDERS.dashboards}/Projects.base`]: projectsBase,
   [`${FOLDERS.templates}/Transaction.md`]: transactionTemplate,
   [`${FOLDERS.templates}/Transfer.md`]: transferTemplate,
+  [`${FOLDERS.templates}/Subscription.md`]: subscriptionTemplate,
   [`${FOLDERS.templates}/Task.md`]: taskTemplate,
   [`${FOLDERS.templates}/Project.md`]: projectTemplate,
   [`${FOLDERS.templates}/Daily.md`]: dailyTemplate,
@@ -372,6 +452,9 @@ export const PROPERTY_TYPES: Record<string, string> = {
   start: "date",
   created: "date",
   done_at: "date",
+  next_due: "date",
+  started: "date",
+  cancelled_at: "date",
   amount: "number",
   fx_rate: "number",
   to_amount: "number",
