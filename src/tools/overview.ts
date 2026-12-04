@@ -8,7 +8,8 @@ export function registerOverviewTools(server: McpServer, ctx: Ctx): void {
     "today_overview",
     {
       description:
-        "Daily briefing: overdue and due-today tasks, habits not yet done today (with streaks), month-to-date income/expense/net in VND.",
+        "Daily briefing: overdue and due-today tasks, habits not yet done today (with streaks), " +
+        "subscriptions overdue or due within 3 days, month-to-date income/expense/net in VND.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },

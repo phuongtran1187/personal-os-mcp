@@ -1,6 +1,6 @@
 # System Architecture
 
-Last updated: 2026-11-29.
+Last updated: 2026-12-04.
 
 ## Overview
 
@@ -58,6 +58,12 @@ Claude Code ──stdio (JSON-RPC)──▶ personal-os-mcp (src/index.ts)
 ## Dashboards
 
 Dashboards are Obsidian Bases files (`Dashboards/*.base`) written by `init-vault` from `src/scaffold/templates.ts`. Each base filters on a folder and computes columns; the Finance base defines `formula.vnd`, which the server mirrors. Tools only edit a dashboard when wiring a new habit (below).
+
+`Subscriptions.base` spans two folders: its `Active` and `All` views read `Finance/Subscriptions`, and its `Payments` view reads `Finance/Transactions` filtered to notes with a `subscription` link, grouped by it, with its own copy of `formula.vnd`. `init-vault` only creates missing files, so on an existing vault the Home embed for it is added by hand.
+
+## Subscriptions
+
+A subscription note holds the plan (amount per cycle, next due date, default account and category); payments are ordinary expense transactions with a `subscription` wikilink, so balances, `finance_summary` and the Finance dashboard need no special case. `record_subscription_payment` creates that transaction through `addTransaction` (same FX path) and then writes the new `next_due`; if the second write fails the error names the created transaction. `list_subscriptions` estimates VND cost with the FX rate of the latest linked payment, falling back to today's rate, and returns a null estimate instead of failing when FX is unavailable. `today_overview` uses `dueSubscriptions()`, which never fetches FX.
 
 ## Habit wiring (`create_habit`)
 

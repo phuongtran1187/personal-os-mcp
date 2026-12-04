@@ -5,9 +5,17 @@ import { normalizeCurrency, roundAmount, toVnd } from "../lib/money.js";
 import { FOLDERS } from "../scaffold/templates.js";
 import { newNote, setFields } from "../vault/frontmatter.js";
 import { isNoteIn, linkTarget, safeFileName, slugify, wikiLink } from "../vault/paths.js";
-import { loadFinanceSettings } from "../vault/settings.js";
 import type { VaultRecord } from "../vault/store.js";
-import { type Account, loadAccounts, matchOne, resolveAccount, sameName, str } from "./common.js";
+import {
+  type Account,
+  loadAccounts,
+  matchOne,
+  resolveAccount,
+  resolveCategory,
+  resolveSubscription,
+  sameName,
+  str,
+} from "./common.js";
 import { loadTransfers } from "./transfers.js";
 
 export type { Account } from "./common.js";
@@ -25,6 +33,8 @@ export interface Transaction {
   category: string;
   account?: string;
   memo?: string;
+  /** Subscription note name this payment belongs to. */
+  subscription?: string;
   vnd: number;
 }
 
@@ -58,11 +68,12 @@ function toTransaction(r: VaultRecord): Transaction | string {
     category,
     account: linkTarget(d.account),
     memo: str(d.memo),
+    subscription: linkTarget(d.subscription),
     vnd: toVnd(amount, fxRate),
   };
 }
 
-async function loadTransactions(ctx: Ctx): Promise<{ txs: Transaction[]; incomplete: Incomplete[] }> {
+export async function loadTransactions(ctx: Ctx): Promise<{ txs: Transaction[]; incomplete: Incomplete[] }> {
   const { records, skipped } = await ctx.vault.scan(FOLDERS.transactions);
   const txs: Transaction[] = [];
   const incomplete: Incomplete[] = [...skipped];
@@ -73,12 +84,6 @@ async function loadTransactions(ctx: Ctx): Promise<{ txs: Transaction[]; incompl
   }
   txs.sort((a, b) => b.date.localeCompare(a.date) || b.path.localeCompare(a.path));
   return { txs, incomplete };
-}
-
-async function resolveCategory(ctx: Ctx, kind: Kind, category: string): Promise<string> {
-  const settings = await loadFinanceSettings(ctx.vault);
-  const list = kind === "expense" ? settings.expenseCategories : settings.incomeCategories;
-  return matchOne(list, category, `${kind} category`, "Add categories in System/Config.md.");
 }
 
 function assertTransactionPath(path: string): void {
@@ -216,6 +221,15 @@ export interface AddTransactionInput {
   date?: string;
   memo?: string;
   fx_rate?: number;
+  /** Subscription name; links the payment to it (does not move its next_due). */
+  subscription?: string;
+}
+
+/** Canonical subscription name for a transaction link; only expenses can belong to a subscription. */
+async function subscriptionLink(ctx: Ctx, kind: Kind, name: string | undefined): Promise<string | undefined> {
+  if (!name?.trim()) return undefined;
+  if (kind !== "expense") throw new UserError("Only expenses can be linked to a subscription");
+  return (await resolveSubscription(ctx, name)).name;
 }
 
 export async function addTransaction(ctx: Ctx, input: AddTransactionInput): Promise<Transaction> {
@@ -227,6 +241,7 @@ export async function addTransaction(ctx: Ctx, input: AddTransactionInput): Prom
   const amount = roundAmount(input.amount, currency);
   const fx = await quote(ctx, currency, date, input.fx_rate);
   const memo = input.memo?.trim() || undefined;
+  const subscription = await subscriptionLink(ctx, input.kind, input.subscription);
 
   const [y, m] = date.split("-");
   const slug = slugify(memo ?? category) || "tx";
@@ -245,6 +260,7 @@ export async function addTransaction(ctx: Ctx, input: AddTransactionInput): Prom
     category,
     account: wikiLink(FOLDERS.accounts, account.name),
     memo: memo ?? null,
+    subscription: subscription ? wikiLink(FOLDERS.subscriptions, subscription) : undefined,
   });
   await ctx.vault.create(path, note);
   return {
@@ -258,6 +274,7 @@ export async function addTransaction(ctx: Ctx, input: AddTransactionInput): Prom
     category,
     account: account.name,
     memo,
+    subscription,
     vnd: toVnd(amount, fx.rate),
   };
 }
@@ -266,7 +283,10 @@ export interface UpdateTransactionInput extends Partial<AddTransactionInput> {
   path: string;
 }
 
-/** Updates given fields; keeps body and unknown properties. Re-fetches FX only when currency/date change. */
+/**
+ * Updates given fields; keeps body and unknown properties. Re-fetches FX only when currency/date change.
+ * `subscription: ""` removes the link.
+ */
 export async function updateTransaction(ctx: Ctx, input: UpdateTransactionInput): Promise<Transaction> {
   assertTransactionPath(input.path);
   const rec = await ctx.vault.read(input.path);
@@ -285,6 +305,11 @@ export async function updateTransaction(ctx: Ctx, input: UpdateTransactionInput)
   if (!categoryRaw) throw new UserError("category is required (transaction has none)");
   const category = await resolveCategory(ctx, kind, categoryRaw);
   const accountName = input.account ? (await resolveAccount(ctx, input.account)).name : prev.account;
+  // An untouched link is kept as written, even if its subscription note is gone.
+  if (input.subscription === undefined && prev.subscription && kind !== "expense") {
+    throw new UserError(`Only expenses can be linked to a subscription; pass subscription "" to unlink ${prev.subscription}`);
+  }
+  const subscription = input.subscription === undefined ? undefined : await subscriptionLink(ctx, kind, input.subscription);
 
   const fxChanged = input.fx_rate !== undefined || currency !== prev.currency || date !== prev.date;
   const fx = fxChanged
@@ -301,6 +326,8 @@ export async function updateTransaction(ctx: Ctx, input: UpdateTransactionInput)
     category,
     account: accountName ? wikiLink(FOLDERS.accounts, accountName) : undefined,
     memo: input.memo === undefined ? undefined : input.memo.trim() || null,
+    subscription:
+      input.subscription === undefined ? undefined : subscription ? wikiLink(FOLDERS.subscriptions, subscription) : null,
   });
   await ctx.vault.write(input.path, rec.note);
   const updated = toTransaction(await ctx.vault.read(input.path));
@@ -319,6 +346,7 @@ export interface TransactionFilter {
   kind?: Kind;
   category?: string;
   account?: string;
+  subscription?: string;
   limit?: number;
 }
 
@@ -332,7 +360,9 @@ export async function listTransactions(ctx: Ctx, f: TransactionFilter = {}) {
   const { txs, incomplete } = await loadTransactions(ctx);
   const eq = (a?: string, b?: string) => !b || a?.toLowerCase() === b.toLowerCase();
   const matched = txs.filter(
-    (t) => inRange(t, f.from, f.to) && (!f.kind || t.kind === f.kind) && eq(t.category, f.category) && eq(t.account, f.account),
+    (t) => inRange(t, f.from, f.to) && (!f.kind || t.kind === f.kind) && eq(t.category, f.category) &&
+      eq(t.account, f.account) &&
+      eq(t.subscription, f.subscription),
   );
   const limit = f.limit ?? 50;
   return {
